@@ -47,6 +47,12 @@ error }`): a message the agent sends on its own was rejected by the bus.
   the requester waited until its `reply-by`, or forever. The `agree` is now
   sent after the restart. A crash after sending it and before recording that
   may send it twice; it is never lost (#86).
+- An intention resumed after a restart did not count as a try of its plan, so
+  when it failed the goal ran the same plan again and, if it delegated, sent
+  its request a second time. The resumed plan is now counted as tried, and
+  the goal moves on to its next plan or fails, as without the restart. Plans
+  tried by intentions that failed before the restart are still not
+  remembered (#95).
 
 ## [1.10.0] - 2026-11-05
 

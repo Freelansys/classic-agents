@@ -538,6 +538,47 @@ describe("Conversations kept in the belief base", () => {
     await second.stop();
   });
 
+  it("counts a resumed plan as tried: its failure does not send the request again", async () => {
+    const bus = new InMemoryMessageBus();
+    const peer = inbox(bus, "peer");
+    const store = new InMemoryBeliefBase();
+    const ran: string[] = [];
+    const short: Plan = {
+      goal: "job",
+      body: [
+        {
+          name: "ask",
+          execute: async (): Promise<ActionResult> => {
+            ran.push("ask");
+            return {
+              delegations: [{ receiver: "peer", goal: "step", timeoutMs: 20 }],
+            };
+          },
+        },
+      ],
+    };
+    const first = server(bus, store, [short]);
+    await first.start();
+    first.goals.add({ id: "j", name: "job", priority: 5, status: "pending" });
+    await ticks(first, 3);
+    await first.stop();
+    expect(peer.map((m) => m.performative)).toEqual(["request"]);
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const second = server(bus, store, [short]);
+    const failed: string[] = [];
+    second.on("goal:failed", ({ goal }) => failed.push(goal.id));
+    await second.start();
+    await ticks(second, 5);
+    expect(failed).toEqual(["j"]);
+    expect(ran).toEqual(["ask"]);
+    // The unanswered request is cancelled, as without the restart, and not
+    // sent again.
+    expect(peer.map((m) => m.performative)).toEqual(["request", "cancel"]);
+    expect(peer[1].inReplyTo).toBe(peer[0].replyWith);
+    await second.stop();
+  });
+
   it("cancels a delegation of a plan that changed, and delegates afresh", async () => {
     const bus = new InMemoryMessageBus();
     const peer = inbox(bus, "peer");
