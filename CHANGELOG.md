@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-11-30
+
 ### Added
 
 - `message:send-failed` (`MessageSendFailed`: `{ agentId, message, reason,
@@ -539,7 +541,8 @@ intention }`), emitted between the failed plan's `intention:failed` and the
 
 First 1.x release. Changes from 0.x are not itemised here; see the git history.
 
-[Unreleased]: https://github.com/raminb-dls/classic-agents/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/raminb-dls/classic-agents/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/raminb-dls/classic-agents/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/raminb-dls/classic-agents/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/raminb-dls/classic-agents/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/raminb-dls/classic-agents/compare/v1.7.0...v1.8.0
