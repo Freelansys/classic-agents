@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-11-30
+
 ### Added
 
 - `message:send-failed` (`MessageSendFailed`: `{ agentId, message, reason,
@@ -47,6 +49,12 @@ error }`): a message the agent sends on its own was rejected by the bus.
   the requester waited until its `reply-by`, or forever. The `agree` is now
   sent after the restart. A crash after sending it and before recording that
   may send it twice; it is never lost (#86).
+- An intention resumed after a restart did not count as a try of its plan, so
+  when it failed the goal ran the same plan again and, if it delegated, sent
+  its request a second time. The resumed plan is now counted as tried, and
+  the goal moves on to its next plan or fails, as without the restart. Plans
+  tried by intentions that failed before the restart are still not
+  remembered (#95).
 
 ## [1.10.0] - 2026-11-05
 
@@ -533,7 +541,8 @@ intention }`), emitted between the failed plan's `intention:failed` and the
 
 First 1.x release. Changes from 0.x are not itemised here; see the git history.
 
-[Unreleased]: https://github.com/raminb-dls/classic-agents/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/raminb-dls/classic-agents/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/raminb-dls/classic-agents/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/raminb-dls/classic-agents/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/raminb-dls/classic-agents/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/raminb-dls/classic-agents/compare/v1.7.0...v1.8.0
