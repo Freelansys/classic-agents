@@ -10,6 +10,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `agent.heldDirectives()`: the directives the middleware chain deferred that
+  are still held for `admit` or `decline`, as `directive:deferred` reported
+  them. Held directives already survive a restart with a belief base that
+  persists, but `directive:deferred` is not emitted for them again, so an app
+  that listed them from the event could not show one held before the restart.
+  It now reads them here after `start()` (#98).
 - `message:send-failed` (`MessageSendFailed`: `{ agentId, message, reason,
 error }`): a message the agent sends on its own was rejected by the bus.
   This covers the `agree` and `refuse` answering a request, the `inform` or

@@ -216,6 +216,10 @@ await agent.start(50); // restores first
   missing then had kept is removed.
 - A directive agreed to whose goal is not there any more is answered with
   `failure { reason: "agent restarted before it finished" }`.
+- A directive the middleware chain deferred is held again under the same id,
+  for `admit` or `decline`; one whose `reply-by` passed meanwhile expires on
+  the first cycle. `directive:deferred` is not emitted for it again:
+  `agent.heldDirectives()` lists it.
 - A bid whose plan is no longer registered is dropped. Plans are found by name.
 
 An intention is written as it changes, like the rest. Its delegations,
