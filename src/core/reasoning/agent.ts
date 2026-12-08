@@ -120,6 +120,7 @@ import {
 import {
   expire as expireDeferredDirective,
   expireDeferred,
+  payload as deferredPayload,
 } from "./deferral.js";
 import {
   awaitReply,
@@ -1091,6 +1092,31 @@ export class Agent {
       ...(details !== undefined ? { details } : {}),
     });
     return true;
+  }
+
+  /**
+   * The directives the middleware chain deferred that are still held for
+   * {@link admit} or {@link decline}, as `directive:deferred` reported each
+   * one. Includes those a restart restored from the belief base, which
+   * `directive:deferred` is not emitted for again: an app that lists held
+   * directives reads them here on start, and follows the events from there.
+   *
+   * One whose `reply-by` has passed is left out, since `admit` and `decline`
+   * would no longer take it; the next cycle expires it. In no particular
+   * order: sort by `message.timestamp` for the order they arrived in.
+   *
+   * @example
+   * ```ts
+   * await agent.start();
+   * for (const { id, message } of agent.heldDirectives()) inbox.hold(id, message);
+   * agent.on("directive:deferred", ({ id, message }) => inbox.hold(id, message));
+   * agent.on("directive:withdrawn", ({ id }) => inbox.drop(id));
+   * ```
+   */
+  heldDirectives(): DeferredDirective[] {
+    return [...this.deferredDirectives.values()]
+      .filter((held) => !isPast(held.message.replyBy))
+      .map(deferredPayload);
   }
 
   /**

@@ -181,6 +181,14 @@ agent.decline(id, "busy");               // the person said no
   performative, and reported as `directive:withdrawn` with `by: "cancel"`.
 - `admit` and `decline` return `false`, and send nothing, for an id that is
   not held: already decided, cancelled or expired.
+- `agent.heldDirectives()` lists what is held now, as `directive:deferred`
+  reported each one (`{ agentId, id, message }`), leaving out any whose
+  `reply-by` has passed. Held directives are kept in the belief base with the
+  rest of the agent's state, so with a belief base that persists they survive
+  a restart under the same ids. `directive:deferred` is not emitted for them
+  again: an app that lists held directives reads `heldDirectives()` after
+  `start()`, and follows the events from there. `admit` resumes the chain by
+  its position, so the agent should restart with the same middleware.
 
 Nothing new goes on the wire: FIPA's protocols already leave a gap between
 receiving a directive and answering `agree` or `refuse`. A requester waiting on

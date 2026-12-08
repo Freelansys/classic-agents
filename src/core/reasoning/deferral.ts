@@ -67,6 +67,6 @@ export async function withdrawDeferred(
 }
 
 /** The public view of a held directive, without the chain's bookkeeping. */
-function payload(held: HeldDirective): DeferredDirective {
+export function payload(held: HeldDirective): DeferredDirective {
   return { agentId: held.agentId, id: held.id, message: held.message };
 }

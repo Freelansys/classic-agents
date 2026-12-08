@@ -12,6 +12,8 @@ import type {
 import { PlanLibrary } from "../src/core/plans.js";
 import type { Plan } from "../src/core/plans.js";
 import { ExpressionLibrary } from "../src/core/expressions.js";
+import { InMemoryBeliefBase } from "../src/core/beliefs.js";
+import type { BeliefBase } from "../src/core/beliefs.js";
 
 /** Ticks the agent `cycles` times. */
 async function run(a: Agent, cycles = 3): Promise<void> {
@@ -364,5 +366,151 @@ describe("Deferring a directive", () => {
       terms: { price: 40 },
     });
     expect(t.inbox[0].inReplyTo).toBe("cfp-1");
+  });
+});
+
+describe("Listing held directives", () => {
+  it("lists what is held, and drops each one once it is decided", async () => {
+    const t = await setup([toPerson]);
+    await t.send({});
+    await t.send({ replyWith: "req-2" });
+    await run(t.proxy);
+
+    const held = t.proxy.heldDirectives();
+    expect(held).toHaveLength(2);
+    expect(held).toEqual(expect.arrayContaining(t.deferred));
+    // The public view: no chain bookkeeping.
+    expect(Object.keys(held[0]).sort()).toEqual(["agentId", "id", "message"]);
+
+    await t.proxy.admit(t.deferred[0].id);
+    t.proxy.decline(t.deferred[1].id);
+    expect(t.proxy.heldDirectives()).toEqual([]);
+  });
+
+  it("leaves out one whose reply-by has passed", async () => {
+    const t = await setup([toPerson]);
+    await t.send({ replyBy: new Date(Date.now() + 40).toISOString() });
+    await t.send({ replyWith: "req-2" });
+    await run(t.proxy);
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(t.proxy.heldDirectives().map((d) => d.message.replyWith)).toEqual([
+      "req-2",
+    ]);
+  });
+});
+
+describe("Deferred directives across a restart", () => {
+  const expressions = new ExpressionLibrary();
+  expressions.register({ name: "quote", evaluate: () => ({ price: 40 }) });
+
+  /** A proxy over `store`, as a restarted process would build it again. */
+  function proxy(bus: InMemoryMessageBus, store: BeliefBase) {
+    const library = new PlanLibrary();
+    library.register({ ...done, bid: "quote" });
+    const a = new Agent({
+      id: "proxy",
+      bus,
+      planLibrary: library,
+      directiveMiddleware: [toPerson],
+      expressionLibrary: expressions,
+      beliefs: store,
+    });
+    const deferred: DeferredDirective[] = [];
+    const withdrawn: DirectiveWithdrawn[] = [];
+    a.on("directive:deferred", (d) => deferred.push(d));
+    a.on("directive:withdrawn", (w) => withdrawn.push(w));
+    return { agent: a, deferred, withdrawn };
+  }
+
+  async function deferCfp(extra: Partial<Message> = {}) {
+    const bus = new InMemoryMessageBus();
+    const inbox: Message[] = [];
+    bus.registerAgent("ui", (m) => inbox.push(m));
+    const store = new InMemoryBeliefBase();
+    const first = proxy(bus, store);
+    await first.agent.start();
+    await bus.send("proxy", {
+      performative: "cfp",
+      sender: "ui",
+      receiver: "proxy",
+      content: { goal: "book-demo" },
+      conversationId: "conv-ui",
+      replyWith: "cfp-1",
+      timestamp: Date.now(),
+      ...extra,
+    });
+    await run(first.agent);
+    expect(first.deferred).toHaveLength(1);
+    await first.agent.stop();
+    return { bus, inbox, store, id: first.deferred[0].id };
+  }
+
+  it("keeps a deferred cfp, listed under its id but not reported again", async () => {
+    const { bus, inbox, store, id } = await deferCfp();
+
+    const second = proxy(bus, store);
+    await second.agent.start();
+    await run(second.agent);
+
+    expect(second.deferred).toEqual([]);
+    expect(second.agent.heldDirectives()).toEqual([
+      {
+        agentId: "proxy",
+        id,
+        message: expect.objectContaining({
+          performative: "cfp",
+          replyWith: "cfp-1",
+        }),
+      },
+    ]);
+    expect(inbox).toEqual([]);
+
+    // Admitted after the restart: the chain resumes and the bid goes out.
+    expect(await second.agent.admit(id)).toBe(true);
+    await run(second.agent);
+    expect(inbox.map((m) => m.performative)).toEqual(["propose"]);
+    expect(inbox[0].inReplyTo).toBe("cfp-1");
+    expect(inbox[0].content).toEqual({
+      goal: "book-demo",
+      terms: { price: 40 },
+    });
+    expect(second.agent.heldDirectives()).toEqual([]);
+    await second.agent.stop();
+  });
+
+  it("declines a deferred cfp after a restart", async () => {
+    const { bus, inbox, store, id } = await deferCfp();
+
+    const second = proxy(bus, store);
+    await second.agent.start();
+    expect(second.agent.decline(id, "busy")).toBe(true);
+    await run(second.agent);
+
+    expect(inbox.map((m) => m.performative)).toEqual(["refuse"]);
+    expect(inbox[0].content).toMatchObject({ reason: "busy" });
+    expect(
+      store.queryByPrefix("~agent.conv.deferred.").map((r) => r.key),
+    ).toEqual([]);
+    await second.agent.stop();
+  });
+
+  it("drops one whose reply-by passed while the agent was down", async () => {
+    const { bus, inbox, store, id } = await deferCfp({
+      replyBy: new Date(Date.now() + 40).toISOString(),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    const second = proxy(bus, store);
+    await second.agent.start();
+    expect(second.agent.heldDirectives()).toEqual([]);
+    await second.agent.tick();
+
+    expect(second.withdrawn).toEqual([
+      expect.objectContaining({ id, by: "reply-by" }),
+    ]);
+    expect(await second.agent.admit(id)).toBe(false);
+    expect(inbox).toEqual([]);
+    await second.agent.stop();
   });
 });

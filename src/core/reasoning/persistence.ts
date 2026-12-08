@@ -410,6 +410,11 @@ function resumeIntention(
     ...own
   } = records.own;
   noteIntentionId(own.id);
+  // The plan was tried for the goal before the restart: should it fail now,
+  // the goal moves on to the next plan, as it would have without one.
+  const tried = agent.triedPlans.get(goal.id) ?? new Set<Plan>();
+  tried.add(plan);
+  agent.triedPlans.set(goal.id, tried);
   agent.intentions.push({
     ...own,
     result: own.result as Intention["result"],
